@@ -1,6 +1,6 @@
 ---
 name: annotate-markdown
-description: Render a local Markdown file in a private browser reviewer, collect comments on selected text, and apply submitted feedback through this coding session or relay it to an explicitly chosen live session. Use when the user asks to annotate a document, review Markdown in HTML, leave selection comments, or revise a document from browser feedback.
+description: Review a local Markdown file in a private browser or VS Code Canvas, collect anchored comments, and apply submitted feedback through this coding session or relay it to an explicitly chosen live session. Use when the user asks to annotate a document, review Markdown in HTML or Canvas, leave selection comments, or revise a document from review feedback.
 argument-hint: "<document.md> [target-session]"
 ---
 
@@ -65,6 +65,41 @@ node <skill-dir>/scripts/review.mjs wait --session /absolute/temp/session.json -
 ```
 
 End the turn with the review link and a short instruction: select text, save comments, then **Apply feedback**. Do not block the turn waiting for a browser interaction or poll the background output file. A background-task completion brings the submitted JSON back to the agent.
+
+## Review in a VS Code Canvas
+
+This repository also includes a workspace Canvas extension at
+`.github/extensions/markdown-review`. In a VS Code Copilot session with Canvas
+enabled, check for the `markdown-margin-review` canvas and open it with a stable
+instance ID and an absolute document path:
+
+```json
+{
+  "markdownPath": "/absolute/path/to/document.md"
+}
+```
+
+The Canvas uses the same local reviewer and assets as browser mode. Its temporary
+HTTP server binds only to `127.0.0.1`, uses the same private fragment capability
+and authenticated API, and serves no external assets. To allow the VS Code Canvas
+host to embed the page, only Canvas-mode responses relax `frame-ancestors`; the
+ordinary browser review keeps `frame-ancestors 'none'`. This permits framing by
+other web origins, so treat the capability URL as private and keep the extension
+and workspace trusted.
+
+Before opening Canvas for the first time, ensure the English skill's pinned
+dependencies are installed using the Setup command above. The extension loads
+the reviewer lazily and reports that command if the dependencies are missing.
+
+When the user submits feedback in the Canvas, call its `get_review_status`
+action. If `pendingFeedback` is present, follow the same source-hash check,
+untrusted-feedback handling, answering, and editing rules below. Then call
+`acknowledge_feedback` with the batch ID and one structured answer/action reply
+per comment. Report the answers and changes in chat. Reopen the same canvas
+instance with the same document path to see the refreshed review; `finish_review`
+stops its local server when the review is done. The extension keeps active
+instances in memory only, so feedback cards are not durable after the server
+stops. The Canvas is a workspace contribution, not a globally installed plugin.
 
 ## Receive and apply feedback
 

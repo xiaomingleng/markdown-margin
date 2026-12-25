@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "markdown-margin-review",
+      "displayName": "Markdown Review",
+      "description": "Review a Markdown document with anchored comments and agent-mediated feedback.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "markdownPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute Markdown path or a path relative to the current workspace."
+          }
+        },
+        "required": ["markdownPath"],
+        "additionalProperties": false
+      },
+      "actions": [
+        {
+          "name": "get_review_status",
+          "description": "Read the current review status and any submitted feedback for this canvas instance."
+        },
+        {
+          "name": "acknowledge_feedback",
+          "description": "Record an answer and action report for every comment in the submitted feedback batch.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "status": { "type": "string", "enum": ["completed", "failed"] },
+              "message": { "type": "string", "maxLength": 2000 },
+              "replies": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+                    "status": { "type": "string", "enum": ["answered", "applied", "failed"] },
+                    "answer": { "type": "string", "minLength": 1, "maxLength": 8000 },
+                    "action": { "type": "string", "minLength": 1, "maxLength": 2000 }
+                  },
+                  "required": ["id", "status", "answer", "action"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["id", "status", "replies"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "finish_review",
+          "description": "Stop the local review server and close this review."
+        }
+      ]
+    }
+  ]
+}

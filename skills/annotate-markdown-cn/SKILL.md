@@ -1,6 +1,6 @@
 ---
 name: annotate-markdown-cn
-description: 在仅本机访问的浏览器审阅页面中呈现 Markdown 文件，收集选中文本的批注，并在当前编码会话中应用已提交的反馈，或将反馈转交给明确指定的活动会话。当用户希望批注文档、在 HTML 中审阅 Markdown、对选中文本添加评论或根据浏览器反馈修改文档时使用。
+description: 在仅本机访问的浏览器或 VS Code Canvas 中审阅 Markdown 文件，收集锚定批注，并在当前编码会话中应用已提交的反馈，或将反馈转交给明确指定的活动会话。当用户希望批注文档、在 HTML 或 Canvas 中审阅 Markdown、对选中文本添加评论或根据审阅反馈修改文档时使用。
 argument-hint: "<document.md> [target-session]"
 ---
 
@@ -49,6 +49,35 @@ node <skill-dir>/scripts/review.mjs wait --session /absolute/temp/session.json -
 ```
 
 在结束本轮回复时提供审阅链接，并简要说明：选中文本、保存批注，然后点击 **Apply feedback**（应用反馈）。不要阻塞本轮回复等待浏览器操作，也不要轮询后台输出文件。后台任务完成后，提交的 JSON 会返回给智能体。
+
+## 在 VS Code Canvas 中审阅
+
+本仓库还包含一个工作区 Canvas 扩展：`.github/extensions/markdown-review`。
+在启用了 Canvas 的 VS Code Copilot 会话中，先确认存在
+`markdown-margin-review` Canvas，再使用稳定的实例 ID 和文档绝对路径打开：
+
+```json
+{
+  "markdownPath": "/absolute/path/to/document.md"
+}
+```
+
+Canvas 与浏览器模式共用同一套本地审阅器和资源。临时 HTTP 服务器仅监听
+`127.0.0.1`，使用相同的私有片段能力令牌和经过身份验证的 API，也不加载
+外部资源。为允许 VS Code Canvas 宿主嵌入页面，仅 Canvas 模式会放宽
+`frame-ancestors`；普通浏览器审阅仍使用 `frame-ancestors 'none'`。这也允许
+其他 Web 来源嵌入页面，因此请妥善保管能力链接，并仅在信任工作区和扩展时使用。
+
+首次打开 Canvas 前，请使用上文的准备命令安装英文技能的固定依赖。扩展会延迟加载
+审阅器；若缺少依赖，会明确提示该命令。
+
+用户在 Canvas 中提交反馈后，调用 `get_review_status` 操作。如果有
+`pendingFeedback`，按下文相同的源文件哈希检查、不可信反馈处理、回答和编辑规则
+处理；然后调用 `acknowledge_feedback`，传入批次 ID 以及每条批注对应的结构化
+回答和操作说明。在聊天中说明回答和改动。使用相同文档路径重新打开同一 Canvas
+实例，即可查看刷新的审阅结果；完成后调用 `finish_review` 停止本地服务器。
+活动实例仅保存在内存中，服务器停止后反馈卡片不会持久保存。此 Canvas 属于
+工作区扩展，并非全局安装的插件。
 
 ## 接收并应用反馈
 

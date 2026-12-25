@@ -279,7 +279,10 @@ async function jsonBody(request) {
   catch { throw new ReviewError(400, 'Invalid JSON.'); }
 }
 
-export async function startReview(file, { targetSession = null, imageRoot = null, idleMs = 60 * 60 * 1000, finishGraceMs = 15000 } = {}) {
+export async function startReview(file, {
+  targetSession = null, imageRoot = null, idleMs = 60 * 60 * 1000, finishGraceMs = 15000,
+  allowEmbedding = false,
+} = {}) {
   const filePath = await realpath(resolve(file));
   requireValue(['.md', '.markdown'].includes(extname(filePath).toLowerCase()), 'Choose a .md or .markdown file.');
   await sourceSnapshot(filePath);
@@ -308,7 +311,7 @@ export async function startReview(file, { targetSession = null, imageRoot = null
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     // Mermaid generates SVG styles locally; scripts and network access remain same-origin only.
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src blob:; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src blob:; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${allowEmbedding ? '*' : "'none'"}`,
   };
   function send(response, status, value, contentType = 'application/json; charset=utf-8') {
     if (response.destroyed || response.writableEnded) return;
@@ -382,6 +385,10 @@ export async function startReview(file, { targetSession = null, imageRoot = null
           send(response, 200, {
             filePath, title: basename(filePath), targetSession, ...cached, finished,
             latestBatch: latestBatch ? { id: latestBatch.id, status: latestBatch.status, message: latestBatch.message ?? '' } : null,
+            pendingFeedback: latestBatch && ACTIVE.has(latestBatch.status) ? {
+              id: latestBatch.id, hash: latestBatch.hash, comments: latestBatch.comments,
+              submittedAt: latestBatch.submittedAt, status: latestBatch.status,
+            } : null,
             reviewedBatches: [...batches.values()].filter(batch => batch.replies).map(batch => ({
               id: batch.id, hash: batch.hash, status: batch.status, comments: batch.comments, replies: batch.replies,
             })),
@@ -489,7 +496,15 @@ export async function startReview(file, { targetSession = null, imageRoot = null
   try { await writeFile(sessionFile, JSON.stringify(session), { mode: 0o600, flag: 'wx' }); }
   catch (error) { await close(); throw error; }
   touch();
-  return { ...session, sessionFile, url: `${origin}/#token=${token}`, close };
+  return {
+    ...session, sessionFile, url: `${origin}/#token=${token}`, close,
+    status: async () => {
+      const { html, ...state } = await api(session, '/api/state');
+      return state;
+    },
+    acknowledge: input => api(session, '/api/ack', input),
+    isClosed: () => closed,
+  };
 }
 
 async function loadSession(path) {

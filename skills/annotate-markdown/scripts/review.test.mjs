@@ -350,6 +350,17 @@ test('session metadata and initial state describe the disposable source', async 
   assert.match(state.html, /Hello 世界 &amp; &lt;friends&gt;/);
   assert.ok(!JSON.stringify(state).includes(review.token));
   assert.deepEqual(await review.api('/api/state'), state);
+  const status = await review.status();
+  assert.equal(status.filePath, review.filePath);
+  assert.equal(status.title, 'review.md');
+  assert.equal('html' in status, false);
+});
+
+test('canvas embedding is opt-in and does not relax the local-origin check', async t => {
+  const review = await fixture(t, { allowEmbedding: true });
+  const response = await review.request('/', { headers: { Authorization: null } });
+  assert.match(response.headers.get('content-security-policy'), /frame-ancestors \*$/);
+  await review.api('/api/state', { headers: { Origin: 'https://untrusted.example' }, status: 403, error: /Invalid origin/ });
 });
 
 test('session capability file uses owner-only POSIX permissions', {
@@ -385,6 +396,12 @@ test('feedback moves through pending, delivered, and applied with immutable dupl
   const feedback = review.feedback();
   assert.deepEqual(await review.api('/api/feedback', { body: feedback }), { id: feedback.id, status: 'pending' });
   assert.deepEqual((await review.api('/api/state')).latestBatch, { id: feedback.id, status: 'pending', message: '' });
+  const pending = (await review.status()).pendingFeedback;
+  assert.equal(pending.id, feedback.id);
+  assert.equal(pending.hash, feedback.hash);
+  assert.deepEqual(pending.comments, feedback.comments);
+  assert.equal(pending.status, 'pending');
+  assert.ok(Number.isFinite(Date.parse(pending.submittedAt)));
   assert.deepEqual(await review.api('/api/feedback', { body: feedback }), { id: feedback.id, status: 'pending' });
   const delivered = await review.api('/api/wait?timeout=0.05');
   assert.equal(delivered.schemaVersion, 1);
@@ -431,6 +448,27 @@ test('batch-ID conflicts and a single active pending/delivered batch do not over
   // An old retry must not replace the newer active batch.
   assert.deepEqual(await review.api('/api/feedback', { body: first }), { id: 'first', status: 'failed' });
   assert.equal((await review.api('/api/state')).latestBatch.id, 'second');
+});
+
+test('review actions expose submitted comments and persist structured acknowledgment results', async t => {
+  const review = await fixture(t);
+  const feedback = review.feedback();
+  await review.api('/api/feedback', { body: feedback });
+  const pending = (await review.status()).pendingFeedback;
+  assert.equal(pending.id, feedback.id);
+  assert.deepEqual(pending.comments, feedback.comments);
+
+  const replies = [{
+    id: 'comment-1', status: 'answered', answer: 'The selected text is intentionally preserved.',
+    action: 'No document changes.',
+  }];
+  assert.deepEqual(await review.acknowledge({
+    id: feedback.id, status: 'completed', replies, message: 'Feedback answered.',
+  }), { id: feedback.id, status: 'completed' });
+
+  const state = await review.status();
+  assert.equal(state.pendingFeedback, null);
+  assert.deepEqual(state.reviewedBatches[0].replies, replies);
 });
 
 test('simultaneous feedback submissions still allow only one active batch', async t => {
