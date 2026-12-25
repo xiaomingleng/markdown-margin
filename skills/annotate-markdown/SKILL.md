@@ -87,7 +87,7 @@ ordinary browser review keeps `frame-ancestors 'none'`. This permits framing by
 other web origins, so treat the capability URL as private and keep the extension
 and workspace trusted.
 
-Before opening Canvas for the first time, ensure the English skill's pinned
+Before opening Canvas for the first time, ensure the skill's pinned
 dependencies are installed using the Setup command above. The extension loads
 the reviewer lazily and reports that command if the dependencies are missing.
 

@@ -13,7 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        skill: [annotate-markdown, annotate-markdown-cn]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +20,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: skills/${{ matrix.skill }}/package-lock.json
-      - run: npm ci --prefix skills/${{ matrix.skill }} --ignore-scripts --no-audit --no-fund
-      - run: npm test --prefix skills/${{ matrix.skill }}
+          cache-dependency-path: skills/annotate-markdown/package-lock.json
+      - run: npm ci --prefix skills/annotate-markdown --ignore-scripts --no-audit --no-fund
+      - run: npm test --prefix skills/annotate-markdown

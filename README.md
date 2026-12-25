@@ -45,10 +45,9 @@ Copilot, Claude Code, Codex, or another coding agent that can follow the skill
 instructions, run local Node.js commands, and read and edit the Markdown file.
 The browser must be able to reach the agent's local review server.
 
-1. Load the [English skill](skills/annotate-markdown/SKILL.md) or the
-   [Chinese skill](skills/annotate-markdown-cn/SKILL.md) using your agent's
-   skill setup. If it doesn't discover skills automatically, point it at the
-   skill instructions in this checkout.
+1. Load the [annotate-markdown skill](skills/annotate-markdown/SKILL.md) using
+   your agent's skill setup. If it doesn't discover skills automatically,
+   point it at the skill instructions in this checkout.
 2. Ask: **"Use annotate-markdown to review examples/release-review.md in my
    browser."** If your agent exposes it as a slash command, you can also use
    `/annotate-markdown examples/release-review.md`.
