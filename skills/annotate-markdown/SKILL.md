@@ -91,8 +91,18 @@ Before opening Canvas for the first time, ensure the skill's pinned
 dependencies are installed using the Setup command above. The extension loads
 the reviewer lazily and reports that command if the dependencies are missing.
 
-When the user submits feedback in the Canvas, call its `get_review_status`
-action. If `pendingFeedback` is present, follow the same source-hash check,
+The Canvas attempts to queue a notification to the owning session whenever
+feedback is submitted. The notification identifies the canvas instance and
+batch, not its contents or private capability. If notification cannot be
+confirmed, the review shows a message asking the user to notify the agent in
+chat. Session shutdown or host failure can also prevent delivery; do not claim
+that a notification guarantees processing.
+
+On notification or a user request, call the canvas `get_review_status`
+action. For a notification, process only the indicated pending batch; a delayed
+or duplicate notification for an already acknowledged or different batch
+requires no edits. For a user request, process the pending batch if present.
+Follow the same source-hash check,
 untrusted-feedback handling, answering, and editing rules below. Then call
 `acknowledge_feedback` with the batch ID and one structured answer/action reply
 per comment. Report the answers and changes in chat. Reopen the same canvas

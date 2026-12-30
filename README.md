@@ -86,10 +86,11 @@ See [Canvas extensions in the GitHub Copilot app](https://docs.github.com/en/cop
 ### In either interface
 
 Select text and save your comments or questions as drafts. Click
-**Apply feedback** when you're ready to submit. In Canvas, tell Copilot in chat
-that feedback is ready so it can fetch the batch. If your browser-mode agent
-doesn't resume automatically, tell it the same. Review the answer/action cards
-and any source changes, then choose **Finish review** when you're done.
+**Apply feedback** when you're ready to submit. Canvas attempts to notify the
+owning Copilot session automatically. If notification fails, or the agent
+doesn't respond, tell it in chat that feedback is ready. The same fallback
+applies in browser mode. Review the answer/action cards and any source changes,
+then choose **Finish review** when you're done.
 
 ## Privacy
 

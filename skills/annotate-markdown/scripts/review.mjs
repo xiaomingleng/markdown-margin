@@ -281,7 +281,7 @@ async function jsonBody(request) {
 
 export async function startReview(file, {
   targetSession = null, imageRoot = null, idleMs = 60 * 60 * 1000, finishGraceMs = 15000,
-  allowEmbedding = false,
+  allowEmbedding = false, onFeedback = null,
 } = {}) {
   const filePath = await realpath(resolve(file));
   requireValue(['.md', '.markdown'].includes(extname(filePath).toLowerCase()), 'Choose a .md or .markdown file.');
@@ -339,6 +339,26 @@ export async function startReview(file, {
       clearTimeout(current.timer);
       send(current.response, 200, result);
     }
+  }
+  function notifyFeedback(batch) {
+    if (!onFeedback) return;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Notification timed out.')), 5000);
+      timer.unref();
+    });
+    void Promise.race([Promise.resolve().then(() => onFeedback({ id: batch.id })), timeout])
+      .then(() => {
+        if (ACTIVE.has(batch.status)) {
+          batch.message = 'Notification queued for the agent. Waiting for its response.';
+        }
+      })
+      .catch(() => {
+        if (ACTIVE.has(batch.status)) {
+          batch.message = 'Automatic notification could not be confirmed. Tell the agent in chat that this review has pending feedback.';
+        }
+      })
+      .finally(() => clearTimeout(timer));
   }
   async function close() {
     if (closed) return;
@@ -420,6 +440,7 @@ export async function startReview(file, {
           latestBatch = { ...feedback, input: JSON.stringify(input), status: 'pending', submittedAt: new Date().toISOString() };
           batches.set(latestBatch.id, latestBatch);
           deliver();
+          notifyFeedback(latestBatch);
           send(response, 200, { id: latestBatch.id, status: latestBatch.status });
         } else if (request.method === 'GET' && url.pathname === '/api/wait') {
           requireValue(!waiter, 'Another waiter is already connected.', 409);

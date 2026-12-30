@@ -1,6 +1,7 @@
 import { CanvasError, createCanvas, joinSession } from '@microsoft/copilot-sdk/extension';
 import { basename, isAbsolute, resolve } from 'node:path';
 import declaration from './extension.json' with { type: 'json' };
+import { feedbackNotifier } from './notification.mjs';
 
 const instances = new Map();
 let startReview;
@@ -23,7 +24,7 @@ function documentPath(markdownPath, workingDirectory) {
   return isAbsolute(markdownPath) ? resolve(markdownPath) : resolve(workingDirectory, markdownPath);
 }
 
-async function startDocumentReview(filePath) {
+async function startDocumentReview(filePath, onFeedback) {
   if (!startReview) {
     try {
       ({ startReview } = await import('../../../skills/annotate-markdown/scripts/review.mjs'));
@@ -37,7 +38,7 @@ async function startDocumentReview(filePath) {
       throw error;
     }
   }
-  return startReview(filePath, { allowEmbedding: true });
+  return startReview(filePath, { allowEmbedding: true, onFeedback });
 }
 
 async function closeInstance(instanceId) {
@@ -69,22 +70,27 @@ await joinSession({
     definitions: declaration.canvases.map(canvas => createCanvas({
       ...canvas,
       actions: canvas.actions.map(action => ({ ...action, handler: handlers[action.name] })),
-      open: async ({ instanceId, input, workingDirectory }) => {
+      open: async ({ instanceId, input, workingDirectory, session }) => {
         const filePath = documentPath(input.markdownPath, workingDirectory);
         const current = instances.get(instanceId);
         if (current && !current.review.isClosed() && current.filePath === filePath) {
+          if (current.sessionRef.current.sessionId !== session.sessionId) {
+            throw new CanvasError('review_session_mismatch', 'This review belongs to a different session.');
+          }
+          current.sessionRef.current = session;
           return { title: basename(filePath), url: current.review.url };
         }
         if (current) await closeInstance(instanceId);
 
         let review;
+        const sessionRef = { current: session };
         try {
-          review = await startDocumentReview(filePath);
+          review = await startDocumentReview(filePath, feedbackNotifier(sessionRef, instanceId));
         } catch (error) {
           if (error instanceof CanvasError) throw error;
           throw new CanvasError(error.status ? 'invalid_review_request' : 'review_start_failed', error.message);
         }
-        instances.set(instanceId, { filePath: review.filePath, review });
+        instances.set(instanceId, { filePath: review.filePath, review, sessionRef });
         return { title: basename(review.filePath), url: review.url };
       },
       onClose: async ({ instanceId }) => closeInstance(instanceId),

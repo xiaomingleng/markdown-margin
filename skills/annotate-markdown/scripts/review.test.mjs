@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createRenderer, main, startReview } from './review.mjs';
+import { feedbackNotifier } from '../../../.github/extensions/markdown-review/notification.mjs';
 
 test('CLI blocks startup with an outdated renderer before reading a document', async () => {
   const installed = JSON.parse(await readFile(new URL('../node_modules/markdown-it/package.json', import.meta.url)));
@@ -427,6 +428,66 @@ test('feedback moves through pending, delivered, and applied with immutable dupl
   const changed = structuredClone(feedback);
   changed.comments[0].comment = 'Different instructions.';
   await review.api('/api/feedback', { body: changed, status: 409, error: /different feedback/ });
+});
+
+test('Canvas submissions notify the owning session once per batch, including after acknowledgment', async t => {
+  const messages = [];
+  const sessionRef = { current: { send: async message => messages.push(message) } };
+  const review = await fixture(t, { onFeedback: feedbackNotifier(sessionRef, 'review-1') });
+  const first = review.feedback('first');
+  await review.api('/api/feedback', { body: first });
+  await review.api('/api/feedback', { body: first });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].source, 'agent-markdown-review');
+  assert.equal(messages[0].mode, 'enqueue');
+  assert.match(messages[0].prompt, /review-1/);
+  assert.match(messages[0].prompt, /first/);
+  assert.doesNotMatch(messages[0].prompt, /clarify this sentence|token|session\.json/);
+  const firstState = await review.status();
+  assert.equal(firstState.pendingFeedback.id, 'first');
+  assert.match(firstState.latestBatch.message, /Notification queued/);
+
+  await review.acknowledge({ id: 'first', status: 'applied' });
+  const refreshedMessages = [];
+  sessionRef.current = { send: async message => refreshedMessages.push(message) };
+  await review.api('/api/feedback', { body: review.feedback('second') });
+  await review.api('/api/feedback', { body: first });
+  assert.equal(messages.length, 1);
+  assert.equal(refreshedMessages.length, 1);
+  assert.match(refreshedMessages[0].prompt, /second/);
+  assert.equal((await review.status()).pendingFeedback.id, 'second');
+});
+
+test('a failed Canvas notification keeps feedback pending and shows a manual fallback', async t => {
+  const session = { send: async () => { throw new Error('disconnected'); } };
+  const review = await fixture(t, { onFeedback: feedbackNotifier({ current: session }, 'review-1') });
+  const feedback = review.feedback();
+  await review.api('/api/feedback', { body: feedback });
+  const state = await review.status();
+  assert.equal(state.pendingFeedback.id, feedback.id);
+  assert.match(state.latestBatch.message, /Tell the agent in chat/);
+  assert.doesNotMatch(state.latestBatch.message, /disconnected/);
+});
+
+test('a late notification failure does not overwrite an acknowledgment', async t => {
+  let rejectNotification;
+  const review = await fixture(t, {
+    onFeedback: () => new Promise((_, reject) => { rejectNotification = reject; }),
+  });
+  await review.api('/api/feedback', { body: review.feedback() });
+  await review.acknowledge({ id: 'batch-1', status: 'applied', message: 'Done.' });
+  rejectNotification(new Error('disconnected'));
+  await delay(0);
+  assert.deepEqual((await review.status()).latestBatch, { id: 'batch-1', status: 'applied', message: 'Done.' });
+});
+
+test('an unresponsive Canvas notification eventually shows the manual fallback', async t => {
+  const review = await fixture(t, { onFeedback: () => new Promise(() => {}) });
+  await review.api('/api/feedback', { body: review.feedback() });
+  await delay(5100);
+  const state = await review.status();
+  assert.equal(state.pendingFeedback.id, 'batch-1');
+  assert.match(state.latestBatch.message, /Tell the agent in chat/);
 });
 
 test('batch-ID conflicts and a single active pending/delivered batch do not overwrite feedback', async t => {
